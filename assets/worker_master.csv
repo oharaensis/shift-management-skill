@@ -1,0 +1,11 @@
+id,name,email,phone,employmentType,availableDays,maxHoursPerWeek,status,reminderEnabled,notes,createdAt,updatedAt
+W001,田中太郎,tanaka@factory.local,,正社員,"月,火,水,木,金",40,active,true,班長資格あり。溶接・組立のベテラン,,
+W002,佐藤花子,sato@factory.local,,正社員,"月,火,水,木,金",40,active,true,品質管理リーダー。検査工程の指導員,,
+W003,鈴木一郎,suzuki@factory.local,,正社員,"月,火,水,木,金",40,active,true,設備保全の資格保持。加工・溶接対応可。[2026-03-16] 家族が多く冬場は子供の体調不良で急な欠勤リスクあり。緊急案件のラインには極力入れないこと,,
+W004,高橋美咲,takahashi@factory.local,,パート,"月,水,金",20,active,true,扶養範囲内勤務。包装ライン専任,,
+W005,伊藤健二,ito@factory.local,,派遣,"月,火,水,木,金",40,active,false,派遣元:テクノスタッフ。検査工程担当,,
+W006,渡辺由美,watanabe@factory.local,,パート,"火",15,active,true,扶養範囲内勤務。包装・検査補助。[2026-03-16] 勤務可能日変更: 火,木 → 火,,
+W007,山本大輔,yamamoto@factory.local,,正社員,"月,火,水,木,金",40,active,true,加工ライン主任。危険物取扱資格あり,,
+W008,中村さくら,nakamura@factory.local,,正社員,"月,火,水,木,金",40,active,true,溶接技能士2級。夜勤対応可。[2026-03-16] 急な依頼にも柔軟に対応してくれる傾向あり,,
+W009,小林正樹,kobayashi@factory.local,,派遣,"月,火,水,木,金",40,active,false,派遣元:マンパワー。加工補助,,
+W010,加藤裕子,kato@factory.local,,パート,"月,火,水,木",24,active,true,溶接補助。午前シフト希望,,

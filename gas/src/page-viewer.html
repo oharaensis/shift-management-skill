@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ガントチャート - シフト管理</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .gantt-scroll-area { overflow-x: auto; overflow-y: auto; }
+    .gantt-grid-container { min-width: 960px; position: relative; }
+    .gantt-time-header { position: sticky; top: 0; z-index: 20; background: #f9fafb; }
+    .gantt-row-label { position: sticky; left: 0; z-index: 10; min-width: 160px; width: 160px; }
+
+    .assignment-block {
+      position: absolute;
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: default;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+      display: flex;
+      align-items: center;
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .assignment-block:hover { filter: brightness(1.1); z-index: 30; }
+
+    /* --- Animation keyframes --- */
+    @keyframes slideInRight {
+      from { opacity: 0; transform: translateX(40px) scaleX(0.7); }
+      to   { opacity: 1; transform: translateX(0) scaleX(1); }
+    }
+    @keyframes fadeOutRed {
+      0%   { opacity: 1; background: inherit; }
+      30%  { background: #EF4444; box-shadow: 0 0 12px rgba(239,68,68,0.5); }
+      100% { opacity: 0; transform: scaleY(0.3); }
+    }
+    @keyframes pulseGreen {
+      0%   { box-shadow: 0 0 0 0 rgba(34,197,94,0.6); }
+      50%  { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
+      100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+    }
+    @keyframes slideMove {
+      from { opacity: 0.6; }
+      to   { opacity: 1; }
+    }
+    .anim-added {
+      animation: slideInRight 0.5s ease-out, pulseGreen 0.8s ease-out 0.3s;
+    }
+    .anim-removed {
+      animation: fadeOutRed 0.6s ease-in forwards;
+      pointer-events: none;
+    }
+    .anim-moved {
+      animation: slideMove 0.5s ease-out;
+      outline: 2px solid #3B82F6;
+      outline-offset: 1px;
+    }
+
+    /* Tooltip */
+    .tooltip {
+      display: none; position: absolute; bottom: calc(100% + 6px); left: 50%;
+      transform: translateX(-50%); background: #1f2937; color: white;
+      font-size: 12px; padding: 8px 12px; border-radius: 8px;
+      white-space: nowrap; z-index: 50; pointer-events: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .tooltip::after {
+      content: ''; position: absolute; top: 100%; left: 50%;
+      transform: translateX(-50%); border: 5px solid transparent;
+      border-top-color: #1f2937;
+    }
+    .assignment-block:hover .tooltip { display: block; }
+
+    .v-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: #e5e7eb; pointer-events: none; }
+    .nav-active { border-bottom: 2px solid #3B82F6; color: #3B82F6; font-weight: 600; }
+    .scale-btn {
+      padding: 4px 14px; font-size: 13px; border: 1px solid #d1d5db;
+      background: white; cursor: pointer; transition: all 0.15s;
+    }
+    .scale-btn:first-child { border-radius: 6px 0 0 6px; }
+    .scale-btn:last-child { border-radius: 0 6px 6px 0; }
+    .scale-btn + .scale-btn { border-left: none; }
+    .scale-btn.active { background: #3B82F6; color: white; border-color: #3B82F6; }
+    .line-checkbox { accent-color: #3B82F6; }
+
+    /* Change log panel */
+    .change-log { max-height: 120px; overflow-y: auto; }
+    .change-entry { font-size: 12px; padding: 3px 0; border-bottom: 1px solid #f3f4f6; }
+    .change-entry:last-child { border-bottom: none; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col">
+
+  <!-- Navigation -->
+  <nav class="bg-white border-b border-gray-200 px-6">
+    <div class="flex items-center h-12 gap-6 text-sm">
+      <a href="?page=chat" class="py-3 text-gray-600 hover:text-gray-900 border-b-2 border-transparent">チャット</a>
+      <a href="?page=confirm" class="py-3 text-gray-600 hover:text-gray-900 border-b-2 border-transparent">配置確認</a>
+      <a href="?page=viewer" class="py-3 nav-active">ガントチャート</a>
+    </div>
+  </nav>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-gray-200 px-6 py-3">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-bold text-gray-900">ガントチャート</h1>
+        <p class="text-sm text-gray-500 mt-0.5">配置状況の可視化</p>
+      </div>
+      <div class="flex items-center gap-4">
+        <button onclick="navigateToday()" class="text-sm px-3 py-1 rounded border border-gray-300 hover:bg-gray-50">今日</button>
+        <div id="scaleSwitcher" class="flex items-center">
+          <button class="scale-btn" data-scale="1" onclick="setScale(1, this)">1日</button>
+          <button class="scale-btn" data-scale="3" onclick="setScale(3, this)">3日</button>
+          <button class="scale-btn active" data-scale="7" onclick="setScale(7, this)">週</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Date navigation -->
+  <div class="bg-white border-b border-gray-200 px-6 py-2 flex items-center justify-center gap-4">
+    <button onclick="navigateDate(-1)" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-600">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+    </button>
+    <span id="dateRangeLabel" class="text-sm font-medium text-gray-800 min-w-[220px] text-center"></span>
+    <button onclick="navigateDate(1)" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-600">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+    </button>
+  </div>
+
+  <!-- Main Content -->
+  <div class="flex flex-1 overflow-hidden">
+
+    <!-- Sidebar -->
+    <aside class="w-52 flex-shrink-0 bg-white border-r border-gray-200 overflow-y-auto p-4 flex flex-col gap-4">
+      <!-- Line Filter -->
+      <div>
+        <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">ライン表示</h3>
+        <label class="flex items-center gap-2 text-sm text-gray-700 mb-2 cursor-pointer">
+          <input type="checkbox" class="line-checkbox" id="filterAll" checked onchange="toggleAllLines(this.checked)">
+          <span class="font-medium">すべて</span>
+        </label>
+        <div id="lineFilterList" class="flex flex-col gap-1.5 pl-1"></div>
+      </div>
+
+      <!-- Legend -->
+      <div>
+        <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">シフト</h3>
+        <div class="flex flex-col gap-1.5 text-xs text-gray-700">
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded" style="background:#06B6D4"></span>朝 (6:00-14:00)</div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded" style="background:#F59E0B"></span>午後 (14:00-22:00)</div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded" style="background:#8B5CF6"></span>夜 (22:00-6:00)</div>
+        </div>
+      </div>
+
+      <!-- Change Log -->
+      <div id="changeLogPanel" class="hidden">
+        <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">変更履歴</h3>
+        <div id="changeLog" class="change-log"></div>
+      </div>
+    </aside>
+
+    <!-- Gantt Area -->
+    <main class="flex-1 overflow-hidden flex flex-col">
+      <div id="loadingOverlay" class="hidden absolute inset-0 bg-white/60 z-40 flex items-center justify-center">
+        <div class="text-sm text-gray-500 flex items-center gap-2">
+          <svg class="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+          読み込み中...
+        </div>
+      </div>
+
+      <div class="gantt-scroll-area flex-1 relative" id="ganttScrollArea">
+        <div class="gantt-grid-container" id="ganttGrid">
+          <div class="gantt-time-header flex border-b border-gray-300" id="timeHeader">
+            <div class="flex-shrink-0 w-40 border-r border-gray-200 px-2 py-1.5 text-xs font-semibold text-gray-500">ライン</div>
+            <div class="flex-1 relative h-8" id="timeHeaderCells"></div>
+          </div>
+          <div id="ganttRows"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // ========================================
+    // State
+    // ========================================
+    var currentDate = (function() {
+      var d = new Date();
+      // Start from Monday of current week
+      var day = d.getDay();
+      var diff = day === 0 ? -6 : 1 - day;
+      d.setDate(d.getDate() + diff);
+      d.setHours(0,0,0,0);
+      return d;
+    })();
+    var currentScale = 7;
+    var ganttData = null;
+    var previousData = null;  // For diff animation
+    var visibleLines = {};
+
+    // ========================================
+    // Line colors (pastel backgrounds per line)
+    // ========================================
+    var lineColors = [
+      { bg: 'rgba(59,130,246,0.06)',  border: 'rgba(59,130,246,0.15)',  label: '#EFF6FF' },   // blue
+      { bg: 'rgba(16,185,129,0.06)',  border: 'rgba(16,185,129,0.15)',  label: '#ECFDF5' },   // emerald
+      { bg: 'rgba(245,158,11,0.06)',  border: 'rgba(245,158,11,0.15)',  label: '#FFFBEB' },   // amber
+      { bg: 'rgba(139,92,246,0.06)',  border: 'rgba(139,92,246,0.15)',  label: '#F5F3FF' },   // violet
+      { bg: 'rgba(236,72,153,0.06)',  border: 'rgba(236,72,153,0.15)',  label: '#FDF2F8' },   // pink
+      { bg: 'rgba(20,184,166,0.06)',  border: 'rgba(20,184,166,0.15)',  label: '#F0FDFA' },   // teal
+    ];
+
+    // ========================================
+    // Worker colors (consistent per person via hash)
+    // ========================================
+    var workerColorCache = {};
+    var workerPalette = [
+      { bg: '#3B82F6', text: '#fff' },   // blue
+      { bg: '#10B981', text: '#fff' },   // emerald
+      { bg: '#F59E0B', text: '#fff' },   // amber
+      { bg: '#8B5CF6', text: '#fff' },   // violet
+      { bg: '#EC4899', text: '#fff' },   // pink
+      { bg: '#06B6D4', text: '#fff' },   // cyan
+      { bg: '#EF4444', text: '#fff' },   // red
+      { bg: '#14B8A6', text: '#fff' },   // teal
+      { bg: '#F97316', text: '#fff' },   // orange
+      { bg: '#6366F1', text: '#fff' },   // indigo
+      { bg: '#84CC16', text: '#fff' },   // lime
+      { bg: '#D946EF', text: '#fff' },   // fuchsia
+    ];
+
+    function getWorkerColor(workerId, workerName) {
+      if (workerColorCache[workerId]) return workerColorCache[workerId];
+      // Simple hash
+      var hash = 0;
+      var str = workerId || workerName;
+      for (var i = 0; i < str.length; i++) {
+        hash = ((hash << 5) - hash) + str.charCodeAt(i);
+        hash |= 0;
+      }
+      var idx = Math.abs(hash) % workerPalette.length;
+      workerColorCache[workerId] = workerPalette[idx];
+      return workerPalette[idx];
+    }
+
+    // Shift type opacity modifier
+    function getShiftOpacity(shift) {
+      switch(shift) {
+        case 'morning': return 1.0;
+        case 'afternoon': return 0.75;
+        case 'night': return 0.55;
+        default: return 0.9;
+      }
+    }
+
+    // ========================================
+    // Date helpers
+    // ========================================
+    var dayNames = ['日','月','火','水','木','金','土'];
+
+    function formatDateLabel(date) {
+      return (date.getMonth()+1)+'月'+date.getDate()+'日('+dayNames[date.getDay()]+')';
+    }
+
+    function toISODate(d) {
+      var y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0');
+      return y+'-'+m+'-'+dd;
+    }
+
+    function updateDateLabel() {
+      var label;
+      if (currentScale === 1) {
+        label = formatDateLabel(currentDate);
+      } else {
+        var end = new Date(currentDate);
+        end.setDate(end.getDate() + currentScale - 1);
+        label = formatDateLabel(currentDate) + ' ～ ' + formatDateLabel(end);
+      }
+      document.getElementById('dateRangeLabel').textContent = label;
+    }
+
+    // ========================================
+    // Navigation
+    // ========================================
+    function navigateDate(direction) {
+      currentDate.setDate(currentDate.getDate() + direction * currentScale);
+      updateDateLabel();
+      loadData();
+    }
+
+    function navigateToday() {
+      currentDate = new Date();
+      if (currentScale === 7) {
+        var day = currentDate.getDay();
+        var diff = day === 0 ? -6 : 1 - day;
+        currentDate.setDate(currentDate.getDate() + diff);
+      }
+      currentDate.setHours(0,0,0,0);
+      updateDateLabel();
+      loadData();
+    }
+
+    function setScale(scale, btn) {
+      currentScale = scale;
+      document.querySelectorAll('#scaleSwitcher .scale-btn').forEach(function(b){ b.classList.remove('active'); });
+      btn.classList.add('active');
+      if (scale === 7) {
+        var day = currentDate.getDay();
+        var diff = day === 0 ? -6 : 1 - day;
+        currentDate.setDate(currentDate.getDate() + diff);
+      }
+      updateDateLabel();
+      loadData();
+    }
+
+    // ========================================
+    // Line filters
+    // ========================================
+    function buildLineFilters(rows) {
+      var container = document.getElementById('lineFilterList');
+      container.innerHTML = '';
+      rows.forEach(function(row, idx) {
+        if (visibleLines[row.lineId] === undefined) visibleLines[row.lineId] = true;
+        var lc = lineColors[idx % lineColors.length];
+        var label = document.createElement('label');
+        label.className = 'flex items-center gap-2 text-sm text-gray-600 cursor-pointer px-1 py-0.5 rounded';
+        label.style.background = lc.label;
+        var cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.className = 'line-checkbox';
+        cb.checked = visibleLines[row.lineId]; cb.dataset.lineId = row.lineId;
+        cb.addEventListener('change', function(){ visibleLines[this.dataset.lineId]=this.checked; syncAllCheckbox(); renderGantt(); });
+        var span = document.createElement('span');
+        span.textContent = row.lineName;
+        label.appendChild(cb); label.appendChild(span);
+        container.appendChild(label);
+      });
+      syncAllCheckbox();
+    }
+
+    function toggleAllLines(checked) {
+      document.querySelectorAll('#lineFilterList input[type=checkbox]').forEach(function(cb){
+        cb.checked=checked; visibleLines[cb.dataset.lineId]=checked;
+      });
+      renderGantt();
+    }
+
+    function syncAllCheckbox() {
+      var all=true;
+      document.querySelectorAll('#lineFilterList input[type=checkbox]').forEach(function(cb){ if(!cb.checked) all=false; });
+      document.getElementById('filterAll').checked = all;
+    }
+
+    // ========================================
+    // Diff detection
+    // ========================================
+    function computeDiff(oldData, newData) {
+      if (!oldData) return { added: [], removed: [], moved: [] };
+
+      var oldMap = {};
+      var newMap = {};
+
+      (oldData.rows || []).forEach(function(row) {
+        row.assignments.forEach(function(a) { oldMap[a.id] = a; });
+      });
+      (newData.rows || []).forEach(function(row) {
+        row.assignments.forEach(function(a) { newMap[a.id] = a; });
+      });
+
+      var added = [], removed = [], moved = [];
+
+      // Find removed & moved
+      Object.keys(oldMap).forEach(function(id) {
+        if (!newMap[id]) {
+          removed.push(oldMap[id]);
+        } else if (oldMap[id].lineId !== newMap[id].lineId || oldMap[id].shiftSlot !== newMap[id].shiftSlot) {
+          moved.push({ from: oldMap[id], to: newMap[id] });
+        }
+      });
+
+      // Find added
+      Object.keys(newMap).forEach(function(id) {
+        if (!oldMap[id]) {
+          added.push(newMap[id]);
+        }
+      });
+
+      return { added: added, removed: removed, moved: moved };
+    }
+
+    function showChangeLog(diff) {
+      var panel = document.getElementById('changeLogPanel');
+      var log = document.getElementById('changeLog');
+      if (diff.added.length === 0 && diff.removed.length === 0 && diff.moved.length === 0) {
+        panel.classList.add('hidden');
+        return;
+      }
+      panel.classList.remove('hidden');
+      log.innerHTML = '';
+
+      diff.removed.forEach(function(a) {
+        var el = document.createElement('div');
+        el.className = 'change-entry text-red-600';
+        el.textContent = '✕ ' + a.workerName + ' → ' + a.lineName + ' から削除';
+        log.appendChild(el);
+      });
+      diff.moved.forEach(function(m) {
+        var el = document.createElement('div');
+        el.className = 'change-entry text-blue-600';
+        el.textContent = '→ ' + m.to.workerName + ': ' + m.from.lineName + ' → ' + m.to.lineName;
+        log.appendChild(el);
+      });
+      diff.added.forEach(function(a) {
+        var el = document.createElement('div');
+        el.className = 'change-entry text-green-600';
+        el.textContent = '+ ' + a.workerName + ' → ' + a.lineName + ' に追加';
+        log.appendChild(el);
+      });
+    }
+
+    // ========================================
+    // Load data
+    // ========================================
+    function loadData() {
+      var startDate = toISODate(currentDate);
+      var lineIds = Object.keys(visibleLines).filter(function(id){ return visibleLines[id]; });
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+
+      try {
+        google.script.run
+          .withSuccessHandler(function(response) {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+            previousData = ganttData;
+            ganttData = (response && response.rows) ? response : buildFallbackData();
+            buildLineFilters(ganttData.rows);
+
+            var diff = computeDiff(previousData, ganttData);
+            renderGantt(diff);
+            showChangeLog(diff);
+          })
+          .withFailureHandler(function(error) {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+            console.warn('Server error:', error);
+            previousData = ganttData;
+            ganttData = buildFallbackData();
+            buildLineFilters(ganttData.rows);
+            renderGantt();
+          })
+          .getGanttDataForUI(startDate, currentScale, lineIds);
+      } catch (e) {
+        document.getElementById('loadingOverlay').classList.add('hidden');
+        console.warn('google.script.run unavailable');
+        previousData = ganttData;
+        ganttData = buildFallbackData();
+        buildLineFilters(ganttData.rows);
+        renderGantt();
+      }
+    }
+
+    function buildFallbackData() {
+      return { rows: [
+        { lineId:'LINE-A', lineName:'組立ライン第1', assignments:[
+          {id:'s1',workerId:'W001',workerName:'田中太郎',lineId:'LINE-A',lineName:'組立ライン第1',date:toISODate(currentDate),shiftSlot:'morning',startHour:6,endHour:14,type:'通常配置',status:'confirmed'},
+          {id:'s2',workerId:'W003',workerName:'鈴木一郎',lineId:'LINE-A',lineName:'組立ライン第1',date:toISODate(currentDate),shiftSlot:'morning',startHour:6,endHour:14,type:'通常配置',status:'confirmed'},
+        ]},
+        { lineId:'LINE-B', lineName:'検査ライン', assignments:[
+          {id:'s3',workerId:'W002',workerName:'佐藤花子',lineId:'LINE-B',lineName:'検査ライン',date:toISODate(currentDate),shiftSlot:'morning',startHour:6,endHour:14,type:'通常配置',status:'confirmed'},
+        ]},
+        { lineId:'LINE-C', lineName:'包装ライン', assignments:[] },
+        { lineId:'LINE-D', lineName:'加工ライン', assignments:[] },
+        { lineId:'LINE-E', lineName:'溶接ライン', assignments:[] },
+      ]};
+    }
+
+    // ========================================
+    // Render
+    // ========================================
+    function renderGantt(diff) {
+      if (!ganttData) return;
+      diff = diff || { added:[], removed:[], moved:[] };
+
+      var addedIds = {};
+      diff.added.forEach(function(a){ addedIds[a.id]=true; });
+      var movedIds = {};
+      diff.moved.forEach(function(m){ movedIds[m.to.id]=true; });
+      var removedMap = {};
+      diff.removed.forEach(function(a){ removedMap[a.id]=a; });
+
+      var totalHours = 24 * currentScale;
+      var rowsContainer = document.getElementById('ganttRows');
+      var headerCells = document.getElementById('timeHeaderCells');
+
+      // --- Time header ---
+      headerCells.innerHTML = '';
+      for (var h = 0; h < totalHours; h += (currentScale > 3 ? 6 : 2)) {
+        var pct = (h / totalHours) * 100;
+        var cell = document.createElement('div');
+        cell.className = 'absolute text-[10px] text-gray-400 font-mono';
+        cell.style.left = pct + '%';
+        cell.style.top = '50%';
+        cell.style.transform = 'translateY(-50%)';
+        cell.style.paddingLeft = '3px';
+
+        var hourLabel = h % 24;
+        if (currentScale > 1 && h % 24 === 0) {
+          var d = new Date(currentDate);
+          d.setDate(d.getDate() + Math.floor(h/24));
+          cell.textContent = (d.getMonth()+1)+'/'+d.getDate()+' '+hourLabel+':00';
+          cell.classList.add('font-semibold', 'text-gray-600');
+        } else {
+          cell.textContent = hourLabel + ':00';
+        }
+        headerCells.appendChild(cell);
+      }
+
+      // --- Rows ---
+      rowsContainer.innerHTML = '';
+      var allLineIds = ganttData.rows.map(function(r){ return r.lineId; });
+
+      var filteredRows = ganttData.rows.filter(function(row){
+        return visibleLines[row.lineId] !== false;
+      });
+
+      filteredRows.forEach(function(row, rowIndex) {
+        var lc = lineColors[allLineIds.indexOf(row.lineId) % lineColors.length];
+
+        var activeAssignments = row.assignments.filter(function(a){ return a.status !== 'cancelled'; });
+        var slotHeight = 34;
+
+        // Compute absolute start/end in hours from chart origin for overlap detection
+        activeAssignments.forEach(function(a) {
+          var dayOff = 0;
+          if (a.date && currentScale > 1) {
+            dayOff = Math.round((new Date(a.date+'T00:00:00') - currentDate) / 86400000);
+          }
+          a._absStart = dayOff * 24 + a.startHour;
+          a._absDur = a.endHour > a.startHour ? a.endHour - a.startHour : (24 - a.startHour) + a.endHour;
+          a._absEnd = a._absStart + a._absDur;
+        });
+
+        // Greedy lane assignment: only stack when time actually overlaps
+        var lanes = []; // each lane is an array of { end }
+        activeAssignments.sort(function(a,b){ return a._absStart - b._absStart || a._absEnd - b._absEnd; });
+        activeAssignments.forEach(function(a) {
+          var placed = false;
+          for (var li = 0; li < lanes.length; li++) {
+            if (a._absStart >= lanes[li]) {
+              lanes[li] = a._absEnd;
+              a._lane = li;
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) {
+            a._lane = lanes.length;
+            lanes.push(a._absEnd);
+          }
+        });
+
+        var maxLanes = lanes.length || 1;
+        var rowHeight = Math.max(slotHeight + 8, maxLanes * slotHeight + 8);
+
+        var rowEl = document.createElement('div');
+        rowEl.className = 'flex';
+        rowEl.style.minHeight = rowHeight + 'px';
+        rowEl.style.background = lc.bg;
+        rowEl.style.borderBottom = '1px solid ' + lc.border;
+
+        // Row label
+        var labelEl = document.createElement('div');
+        labelEl.className = 'gantt-row-label flex-shrink-0 w-40 border-r px-3 py-2 text-xs font-semibold flex items-start pt-2.5';
+        labelEl.style.background = lc.label;
+        labelEl.style.borderRightColor = lc.border;
+        labelEl.textContent = row.lineName;
+        rowEl.appendChild(labelEl);
+
+        // Area
+        var areaEl = document.createElement('div');
+        areaEl.className = 'flex-1 relative';
+        areaEl.style.minHeight = rowHeight + 'px';
+
+        // Grid lines
+        for (var g = 0; g < totalHours; g += (currentScale > 3 ? 6 : 2)) {
+          var line = document.createElement('div');
+          line.className = 'v-gridline';
+          line.style.left = ((g/totalHours)*100)+'%';
+          if (g % 24 === 0 && currentScale > 1) line.style.background = '#cbd5e1';
+          areaEl.appendChild(line);
+        }
+
+        // Assignment blocks
+        activeAssignments.forEach(function(asgn) {
+          var leftPct = (asgn._absStart / totalHours) * 100;
+          var widthPct = (asgn._absDur / totalHours) * 100;
+          var lane = asgn._lane || 0;
+
+          var wc = getWorkerColor(asgn.workerId, asgn.workerName);
+          var opacity = getShiftOpacity(asgn.shiftSlot);
+
+          var block = document.createElement('div');
+          block.className = 'assignment-block';
+          block.style.left = leftPct + '%';
+          block.style.width = Math.max(widthPct, 1) + '%';
+          block.style.top = (lane * slotHeight + 4) + 'px';
+          block.style.height = (slotHeight - 8) + 'px';
+          block.style.background = wc.bg;
+          block.style.color = wc.text;
+          block.style.opacity = opacity;
+          block.dataset.assignmentId = asgn.id;
+
+          // Animation class
+          if (addedIds[asgn.id]) {
+            block.classList.add('anim-added');
+          } else if (movedIds[asgn.id]) {
+            block.classList.add('anim-moved');
+          }
+
+          var nameSpan = document.createElement('span');
+          nameSpan.textContent = asgn.workerName;
+          block.appendChild(nameSpan);
+
+          // Tooltip
+          var tooltip = document.createElement('div');
+          tooltip.className = 'tooltip';
+          var lines = [
+            asgn.workerName + ' (' + (asgn.workerId||'') + ')',
+            asgn.lineName,
+            asgn.startHour+':00 ～ '+asgn.endHour+':00 [' + (asgn.shiftSlot||'') + ']',
+            '状態: ' + asgn.status,
+          ];
+          if (asgn.reason) lines.push(asgn.reason);
+          tooltip.innerHTML = lines.join('<br>');
+          block.appendChild(tooltip);
+
+          areaEl.appendChild(block);
+        });
+
+        // Render "ghost" blocks for removed assignments
+        Object.keys(removedMap).forEach(function(rid) {
+          var ra = removedMap[rid];
+          if (ra.lineId !== row.lineId) return;
+
+          var dayOffset = 0;
+          if (ra.date && currentScale > 1) {
+            var asgnDate = new Date(ra.date + 'T00:00:00');
+            dayOffset = Math.round((asgnDate - currentDate) / 86400000);
+          }
+          var startH = (dayOffset * 24) + ra.startHour;
+          var dur = ra.endHour > ra.startHour ? ra.endHour - ra.startHour : (24-ra.startHour)+ra.endHour;
+          var leftPct = (startH/totalHours)*100;
+          var widthPct = (dur/totalHours)*100;
+
+          var ghost = document.createElement('div');
+          ghost.className = 'assignment-block anim-removed';
+          ghost.style.left = leftPct+'%';
+          ghost.style.width = Math.max(widthPct,1)+'%';
+          ghost.style.top = '4px';
+          ghost.style.height = (slotHeight-8)+'px';
+          ghost.style.background = '#EF4444';
+          ghost.style.color = '#fff';
+          ghost.textContent = ra.workerName;
+          areaEl.appendChild(ghost);
+        });
+
+        rowEl.appendChild(areaEl);
+        rowsContainer.appendChild(rowEl);
+      });
+    }
+
+    // ========================================
+    // Auto-refresh
+    // ========================================
+    setInterval(function(){ loadData(); }, 60000);
+
+    // Init
+    (function init() {
+      updateDateLabel();
+      loadData();
+    })();
+  </script>
+</body>
+</html>

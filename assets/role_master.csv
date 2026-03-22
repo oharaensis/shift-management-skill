@@ -1,0 +1,6 @@
+﻿role_id,role_name,permissions
+ROLE-01,工場長,shift:read|shift:write|shift:approve|worker:read|worker:write|line:read|line:write|report:read|report:export|master:edit
+ROLE-02,班長,shift:read|shift:write|worker:read|line:read|report:read|absence:report
+ROLE-03,一般作業員,shift:read|absence:report|self:read
+ROLE-04,パート・派遣,shift:read|absence:report|self:read
+ROLE-05,管理事務,shift:read|shift:write|worker:read|worker:write|line:read|line:write|report:read|report:export|master:edit

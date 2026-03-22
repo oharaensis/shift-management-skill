@@ -1,0 +1,180 @@
+{
+  "description": "GAS Web App APIレスポンスのサンプルデータ。スキルのテスト・評価時に使用する。",
+  "workers_response": {
+    "success": true,
+    "data": [
+      {
+        "id": "W001",
+        "name": "田中太郎",
+        "email": "tanaka@factory.local",
+        "employmentType": "正社員",
+        "availableDays": "月,火,水,木,金",
+        "maxHoursPerWeek": 40,
+        "status": "active",
+        "reminderEnabled": "true",
+        "notes": "班長資格あり。溶接・組立のベテラン",
+        "skills": [
+          { "skillName": "組立", "level": 5, "certified": true },
+          { "skillName": "溶接", "level": 4, "certified": true }
+        ]
+      },
+      {
+        "id": "W003",
+        "name": "鈴木一郎",
+        "email": "suzuki@factory.local",
+        "employmentType": "正社員",
+        "availableDays": "月,火,水,木,金",
+        "maxHoursPerWeek": 40,
+        "status": "active",
+        "reminderEnabled": "true",
+        "notes": "設備保全の資格保持。加工・溶接対応可。[2026-03-16] 家族が多く冬場は子供の体調不良で急な欠勤リスクあり。緊急案件のラインには極力入れないこと",
+        "skills": [
+          { "skillName": "組立", "level": 4, "certified": false },
+          { "skillName": "加工", "level": 5, "certified": true },
+          { "skillName": "溶接", "level": 4, "certified": true }
+        ]
+      },
+      {
+        "id": "W004",
+        "name": "高橋美咲",
+        "email": "takahashi@factory.local",
+        "employmentType": "パート",
+        "availableDays": "月,水,金",
+        "maxHoursPerWeek": 20,
+        "status": "active",
+        "reminderEnabled": "true",
+        "notes": "扶養範囲内勤務。包装ライン専任",
+        "skills": [
+          { "skillName": "包装", "level": 3, "certified": false },
+          { "skillName": "ラベル貼り", "level": 3, "certified": false }
+        ]
+      },
+      {
+        "id": "W008",
+        "name": "中村さくら",
+        "email": "nakamura@factory.local",
+        "employmentType": "正社員",
+        "availableDays": "月,火,水,木,金",
+        "maxHoursPerWeek": 40,
+        "status": "active",
+        "reminderEnabled": "true",
+        "notes": "溶接技能士2級。夜勤対応可。[2026-03-16] 急な依頼にも柔軟に対応してくれる傾向あり",
+        "skills": [
+          { "skillName": "TIG溶接", "level": 5, "certified": true },
+          { "skillName": "MIG溶接", "level": 5, "certified": true },
+          { "skillName": "組立", "level": 2, "certified": false }
+        ]
+      }
+    ]
+  },
+  "lines_response": {
+    "success": true,
+    "data": [
+      {
+        "id": "LINE-A",
+        "name": "組立ライン第1",
+        "area": "第一工場",
+        "requiredWorkers": 3,
+        "minWorkers": 2,
+        "maxWorkers": 4,
+        "capacityTable": "{\"2\":50,\"3\":100,\"4\":120}",
+        "requiredSkills": "組立,溶接",
+        "priority": 2,
+        "operatingHours": "08:00-17:00",
+        "status": "active",
+        "flexibleStaffing": "true",
+        "notes": "主力製品Xの組立工程。品質重点管理対象",
+        "metadata": "{\"product\":\"製品X\",\"deliveryPriority\":\"high\"}"
+      },
+      {
+        "id": "LINE-B",
+        "name": "検査ライン",
+        "area": "第一工場",
+        "requiredWorkers": 3,
+        "minWorkers": 3,
+        "maxWorkers": 4,
+        "capacityTable": "{\"3\":100,\"4\":120}",
+        "requiredSkills": "検査,目視検査",
+        "priority": 1,
+        "operatingHours": "08:00-17:00",
+        "status": "active",
+        "flexibleStaffing": "false",
+        "notes": "出荷前最終検査。品質クリティカル工程。全員揃わないと稼働不可",
+        "metadata": "{\"qualityCritical\":true}"
+      },
+      {
+        "id": "LINE-C",
+        "name": "包装ライン",
+        "area": "第一工場",
+        "requiredWorkers": 2,
+        "minWorkers": 1,
+        "maxWorkers": 3,
+        "capacityTable": "{\"1\":40,\"2\":100,\"3\":130}",
+        "requiredSkills": "包装,ラベル貼り",
+        "priority": 3,
+        "operatingHours": "09:00-16:00",
+        "status": "active",
+        "flexibleStaffing": "true",
+        "notes": "午前・午後の2交代で運用可。1人でも最低限回せる",
+        "metadata": ""
+      }
+    ]
+  },
+  "daily_response": {
+    "success": true,
+    "data": {
+      "date": "2026-03-20",
+      "weekday": "金",
+      "assignments": [
+        {
+          "id": "A001", "lineId": "LINE-A", "lineName": "組立ライン第1",
+          "workerId": "W001", "workerName": "田中太郎",
+          "shift": "morning", "status": "confirmed"
+        },
+        {
+          "id": "A002", "lineId": "LINE-A", "lineName": "組立ライン第1",
+          "workerId": "W003", "workerName": "鈴木一郎",
+          "shift": "morning", "status": "confirmed"
+        }
+      ],
+      "coverage": [
+        {
+          "lineId": "LINE-A", "lineName": "組立ライン第1",
+          "required": 3, "assigned": 2, "shortage": 1, "isCovered": false
+        },
+        {
+          "lineId": "LINE-B", "lineName": "検査ライン",
+          "required": 3, "assigned": 3, "shortage": 0, "isCovered": true
+        }
+      ],
+      "absences": [
+        {
+          "id": "AB001", "workerId": "W003", "workerName": "鈴木一郎",
+          "type": "absence", "reason": "子供の体調不良", "status": "received"
+        }
+      ]
+    }
+  },
+  "shipments_manual": [
+    {
+      "date": "2026-03-20",
+      "line": "包装ライン",
+      "product": "製品X",
+      "quantity": "500個",
+      "deadline": "15:00",
+      "priority": "高",
+      "notes": "納品先:A社"
+    }
+  ],
+  "materials_manual": [
+    {
+      "date": "2026-03-23",
+      "line": "組立ライン第1",
+      "material": "部品Z",
+      "quantity": "1000個",
+      "arrivalTime": "10:00",
+      "confidence": "確定",
+      "notes": ""
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+id,name,area,requiredWorkers,minWorkers,maxWorkers,capacityTable,requiredSkills,priority,operatingHours,status,flexibleStaffing,notes,metadata,createdAt,updatedAt
+LINE-A,組立ライン第1,第一工場,3,2,4,"{""2"":50,""3"":100,""4"":120}","組立,溶接",2,08:00-17:00,active,true,主力製品Xの組立工程。品質重点管理対象,"{""product"":""製品X"",""deliveryPriority"":""high""}",,
+LINE-B,検査ライン,第一工場,3,3,4,"{""3"":100,""4"":120}","検査,目視検査",1,08:00-17:00,active,false,出荷前最終検査。品質クリティカル工程。全員揃わないと稼働不可,"{""qualityCritical"":true}",,
+LINE-C,包装ライン,第一工場,2,1,3,"{""1"":40,""2"":100,""3"":130}","包装,ラベル貼り",3,09:00-16:00,active,true,午前・午後の2交代で運用可。1人でも最低限回せる,,,
+LINE-D,加工ライン,第一工場,3,2,5,"{""2"":40,""3"":70,""4"":90,""5"":100}","旋盤,フライス",2,08:00-17:00,active,true,切削加工工程。危険作業あり。5人で100%稼働,"{""hazardous"":true}",,
+LINE-E,溶接ライン,第一工場,3,2,4,"{""2"":60,""3"":100,""4"":110}","TIG溶接,MIG溶接",2,08:00-17:00,active,true,特殊鋼材の溶接。有資格者必須,,,
